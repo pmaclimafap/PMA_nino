@@ -1851,6 +1851,27 @@ function pisoHumedad(traces) {
   return minimo >= 40 ? 40 : Math.max(0, Math.floor(minimo / 10) * 10);
 }
 
+/* Monitoreo comunitario: un día sin reporte no es un día con cero. Las líneas
+   se cortan en esos días (en vez de unir los puntos de antes y después) y el
+   día se marca con una franja gris, también en el gráfico de lluvia, donde una
+   barra que falta se confundiría con un día sin lluvia. */
+function calendario(inicio, fin) {
+  const dias = [];
+  for (let f = inicio; f <= fin; f = sumarDias(f, 1)) dias.push(f);
+  return dias;
+}
+function conHuecos(serie, dias) {
+  const valor = new Map(serie.map((p) => [p.date, p.value]));
+  return dias.map((d) => ({ date: d, value: valor.has(d) ? valor.get(d) : null }));
+}
+function franjasSinReporte(dias, conDato) {
+  return dias.filter((d) => !conDato.has(d)).map((d) => ({
+    type: "rect", xref: "x", yref: "paper", x0: sumarDias(d, -1) + " 12:00", x1: d + " 12:00", y0: 0, y1: 1,
+    fillcolor: "rgba(140, 144, 130, 0.13)", line: { width: 0 }, layer: "below",
+  }));
+}
+const LEYENDA_SIN_REPORTE = { x: [null], y: [null], type: "bar", name: "Día sin reporte", marker: { color: "rgba(140, 144, 130, 0.35)" }, hoverinfo: "skip" };
+
 function graficarPeriodo(vars, diasPeriodo, etiqueta, municipio, variableElegida, targetId = "chart") {
   const asocCampo = targetId === "campo-chart" && $asociacion.value ? $asociacion.value.split("|")[1] : "";
   INFO_GRAFICO[targetId] = {
@@ -1870,12 +1891,28 @@ function graficarPeriodo(vars, diasPeriodo, etiqueta, municipio, variableElegida
     dragmode: false, xaxis: estiloEjeFecha(), showlegend: true, legend: { orientation: "h", x: 0.5, xanchor: "center", y: -0.16 }, height: cel ? 330 : 360,
   };
 
+  const esCampo = targetId === "campo-chart" && vars.fechas && vars.fechas.length;
+  const dias = esCampo ? calendario(vars.fechas[0], vars.fechas[vars.fechas.length - 1]) : null;
+  const huecos = (serie) => esCampo ? conHuecos(serie, dias) : serie;
+  const conFranjas = (layout, ...series) => {
+    if (!esCampo) return layout;
+    const conDato = new Set(series.flat().map((p) => p.date));
+    const shapes = franjasSinReporte(dias, conDato);
+    return shapes.length ? { ...layout, shapes } : layout;
+  };
+  const leyendaSinReporte = (traces, ...series) => {
+    if (!esCampo) return traces;
+    const conDato = new Set(series.flat().map((p) => p.date));
+    return dias.some((d) => !conDato.has(d)) ? [...traces, LEYENDA_SIN_REPORTE] : traces;
+  };
+
   if (variableElegida === "Lluvia") {
     const serie = vars.precip.slice(-diasPeriodo);
-    const traces = [{ x: serie.map((p) => p.date), y: serie.map((p) => p.value), type: "bar", name: "Lluvia diaria", marker: { color: "#1D5A8C" }, hovertemplate: "%{x}<br>%{y:.1f} mm<extra></extra>" }];
-    Plotly.newPlot(targetId, traces, { ...layoutBase, showlegend: !cel, yaxis: ejeY("mm/día", " mm") }, { displayModeBar: false, responsive: true, doubleClick: false, scrollZoom: false });
+    const traces = leyendaSinReporte([{ x: serie.map((p) => p.date), y: serie.map((p) => p.value), type: "bar", name: "Lluvia diaria", marker: { color: "#1D5A8C" }, hovertemplate: "%{x}<br>%{y:.1f} mm<extra></extra>" }], serie);
+    Plotly.newPlot(targetId, traces, conFranjas({ ...layoutBase, showlegend: !cel || traces.length > 1, yaxis: ejeY("mm/día", " mm") }, serie), { displayModeBar: false, responsive: true, doubleClick: false, scrollZoom: false });
   } else if (variableElegida === "Temperatura") {
-    const tmin = vars.tmin.slice(-diasPeriodo), tmax = vars.tmax.slice(-diasPeriodo);
+    const tminDatos = vars.tmin.slice(-diasPeriodo), tmaxDatos = vars.tmax.slice(-diasPeriodo);
+    const tmin = huecos(tminDatos), tmax = huecos(tmaxDatos);
     // Cada línea (máxima/mínima) se activa o apaga por separado 
     const traces = [];
     if (mostrarMaxTemp) {
@@ -1889,25 +1926,30 @@ function graficarPeriodo(vars, diasPeriodo, etiqueta, municipio, variableElegida
         '<p style="color:var(--color-ink-soft); font-size:0.9rem; padding:20px 0; text-align:center;">Active al menos una línea (máxima o mínima) para ver la gráfica.</p>';
       return;
     }
-    Plotly.newPlot(targetId, traces, {
+    const visibles = [mostrarMaxTemp ? tmaxDatos : [], mostrarMinTemp ? tminDatos : []];
+    Plotly.newPlot(targetId, leyendaSinReporte(traces, ...visibles), conFranjas({
       ...layoutBase, yaxis: ejeY("°C", "°"),
-    }, { displayModeBar: false, responsive: true, doubleClick: false, scrollZoom: false });
+    }, ...visibles), { displayModeBar: false, responsive: true, doubleClick: false, scrollZoom: false });
   } else if (variableElegida === "Humedad relativa") {
-    const serie = vars.relhum.slice(-diasPeriodo);
+    const serieDatos = vars.relhum.slice(-diasPeriodo), serie = huecos(serieDatos);
+    let datosHr = [serieDatos];
     let traces = [{ x: serie.map((p) => p.date), y: serie.map((p) => p.value), mode: "lines+markers", line: { color: "#4FA8C9", width: 2.5 }, marker: { size: 5 }, name: "Humedad relativa", hovertemplate: "%{x}<br>%{y:.0f}%<extra></extra>" }];
     if (vars.relhum_max) {
-      const hx = vars.relhum_max.slice(-diasPeriodo), hn = vars.relhum_min.slice(-diasPeriodo);
+      const hxDatos = vars.relhum_max.slice(-diasPeriodo), hnDatos = vars.relhum_min.slice(-diasPeriodo);
+      const hx = huecos(hxDatos), hn = huecos(hnDatos);
+      datosHr = [hxDatos, hnDatos];
       traces = [
         { x: hx.map((p) => p.date), y: hx.map((p) => p.value), mode: "lines+markers", line: { color: "#2A6E85", width: 2.5 }, marker: { size: 5 }, name: corto("Humedad máxima", "Máxima"), hovertemplate: "%{x}<br>%{y:.0f}%<extra></extra>" },
         { x: hn.map((p) => p.date), y: hn.map((p) => p.value), mode: "lines+markers", line: { color: "#8FC1E0", width: 2.5 }, marker: { size: 5 }, name: corto("Humedad mínima", "Mínima"), hovertemplate: "%{x}<br>%{y:.0f}%<extra></extra>" },
       ];
     }
-    Plotly.newPlot(targetId, traces, {
+    traces = leyendaSinReporte(traces, ...datosHr);
+    Plotly.newPlot(targetId, traces, conFranjas({
       // Rango fijo de 40 a 100 %, para que un cambio pequeño no se vea como un
       // pico. Solo si algún valor baja de 40 % el eje baja hasta incluirlo
       // (a la decena de abajo, p. ej. 33 % -> eje desde 30 %).
       ...layoutBase, showlegend: !cel || traces.length > 1, yaxis: { ...ejeY("% de Humedad Relativa", "%"), range: [pisoHumedad(traces), 100], dtick: 10 },
-    }, { displayModeBar: false, responsive: true, doubleClick: false, scrollZoom: false });
+    }, ...datosHr), { displayModeBar: false, responsive: true, doubleClick: false, scrollZoom: false });
   }
 }
 
@@ -2713,6 +2755,12 @@ iniciar();
 </script>
 </body>
 </html>
+
+
+
+
+
+
 
 
 
