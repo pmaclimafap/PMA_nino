@@ -452,6 +452,11 @@
   .leyenda-nota { grid-column: 1 / -1; margin: 0; font-size: 0.78rem; color: var(--color-ink-soft); }
   .leyenda-nota.aviso { color: #9A5B00; font-weight: 700; }
   .chip-cat { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 0.72em; font-weight: 700; vertical-align: middle; border: 1px solid rgba(0,0,0,0.08); white-space: nowrap; }
+  /* Nombre de cada asociación junto a su punto en el mapa comunitario. */
+  .leaflet-tooltip.et-asoc { background: rgba(255, 255, 255, 0.92); border: 0; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); border-radius: 6px;
+    padding: 2px 7px; font: 600 0.75rem var(--font-body); color: #3A3A30; }
+  .leaflet-tooltip.et-asoc::before { display: none; }
+  .leaflet-tooltip.et-asoc.elegida { background: #B23A3A; color: #FFFFFF; font-size: 0.82rem; }
   .mapa-nota { font-size: 0.78rem; color: var(--color-ink-soft); margin-top: 12px; }
   @media (max-width: 40rem) {
     .mapa-leyenda { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
@@ -2507,18 +2512,50 @@ function pintarMapaCampo(municipio, asoc) {
   capaCampoMarcador = null;
   capaCampoContorno = L.geoJSON(feat, { style: { color: "#B23A3A", weight: 3, fill: false } }).addTo(mapaCampoLeaflet);
 
-  const tieneCoordenadas = asoc && typeof asoc.lat === "number" && typeof asoc.lon === "number";
-  if (tieneCoordenadas) {
-    capaCampoMarcador = L.circleMarker([asoc.lat, asoc.lon], {
-      radius: 8, color: "white", weight: 2, fillColor: "#B23A3A", fillOpacity: 1,
-    }).bindTooltip(`${escaparHtml(asoc.nombre)} — ${escaparHtml(asoc.ubicacion)}`).addTo(mapaCampoLeaflet);
-  }
+  // Se muestran los puntos de todas las asociaciones del municipio que tienen
+  // coordenadas: la elegida en rojo y más grande; las demás en gris. Tocar un
+  // punto gris cambia a esa asociación.
+  const conCoordenadas = (a) => a && typeof a.lat === "number" && typeof a.lon === "number";
+  const puntos = ((comunitario && comunitario.asociaciones) || []).filter((a) => a.municipio === municipio && conCoordenadas(a));
+  const tieneCoordenadas = conCoordenadas(asoc);
+  // El encuadre incluye el municipio y todos sus puntos (alguno puede quedar cerca del límite).
   const bounds = capaCampoContorno.getBounds();
+  puntos.forEach((a) => bounds.extend([a.lat, a.lon]));
   if (bounds.isValid()) mapaCampoLeaflet.fitBounds(bounds.pad(0.15));
+  capaCampoMarcador = L.featureGroup();
+  // Cada nombre se pone al lado del punto donde no tape otro nombre ni se salga
+  // del mapa (primero la asociación elegida).
+  const tam = mapaCampoLeaflet.getSize(), ocupados = [];
+  // Puntaje de cada lado: salirse del mapa pesa más que tocar otro nombre.
+  const choque = (r) => (r.x0 < 0 || r.y0 < 0 || r.x1 > tam.x || r.y1 > tam.y ? 10 : 0)
+    + ocupados.filter((o) => r.x0 < o.x1 && r.x1 > o.x0 && r.y0 < o.y1 && r.y1 > o.y0).length;
+  const orden = [...puntos].sort((a, b) => (asoc && b.id === asoc.id) - (asoc && a.id === asoc.id));
+  orden.forEach((a) => {
+    const elegida = asoc && a.id === asoc.id;
+    const px = mapaCampoLeaflet.latLngToContainerPoint([a.lat, a.lon]);
+    const an = a.nombre.length * (elegida ? 9 : 8) + 18, al = 22, d = 12;
+    const lados = [
+      { direction: "right", offset: [d - 4, 0], r: { x0: px.x + d, y0: px.y - al / 2, x1: px.x + d + an, y1: px.y + al / 2 } },
+      { direction: "left", offset: [-d + 4, 0], r: { x0: px.x - d - an, y0: px.y - al / 2, x1: px.x - d, y1: px.y + al / 2 } },
+      { direction: "top", offset: [0, -d + 4], r: { x0: px.x - an / 2, y0: px.y - d - al, x1: px.x + an / 2, y1: px.y - d } },
+      { direction: "bottom", offset: [0, d - 4], r: { x0: px.x - an / 2, y0: px.y + d, x1: px.x + an / 2, y1: px.y + d + al } },
+    ];
+    const lado = lados.reduce((mejor, l) => (choque(l.r) < choque(mejor.r) ? l : mejor));
+    ocupados.push(lado.r);
+    const punto = L.circleMarker([a.lat, a.lon], elegida
+      ? { radius: 9, color: "white", weight: 2.5, fillColor: "#B23A3A", fillOpacity: 1 }
+      : { radius: 6, color: "white", weight: 2, fillColor: "#5C5C4E", fillOpacity: 0.95 })
+      .bindTooltip(escaparHtml(a.nombre), { permanent: true, direction: lado.direction, offset: lado.offset, className: elegida ? "et-asoc elegida" : "et-asoc" });
+    if (!elegida) punto.on("click", () => { $asociacion.value = a.id; $asociacion.dispatchEvent(new Event("change")); });
+    punto.addTo(capaCampoMarcador);
+  });
+  capaCampoMarcador.addTo(mapaCampoLeaflet);
 
+  const otras = puntos.length - (tieneCoordenadas ? 1 : 0);
   $campoMapaNota.textContent = !asoc ? ""
-    : tieneCoordenadas ? `Punto de monitoreo de ${asoc.nombre}: ${asoc.ubicacion}.`
-    : `${asoc.nombre}: ${asoc.ubicacion || municipio}. Todavía no hay coordenadas de este punto, por eso solo se muestra el contorno del municipio.`;
+    : (tieneCoordenadas ? `En rojo, el punto de monitoreo de ${asoc.nombre} (${asoc.ubicacion}).`
+      : `${asoc.nombre}: ${asoc.ubicacion || municipio}. Todavía no hay coordenadas de este punto.`)
+    + (otras > 0 ? ` En gris, ${otras === 1 ? "la otra asociación" : "las otras asociaciones"} del municipio; toque un punto para ver sus datos.` : "");
 }
 
 function mensajeCampo(texto) {
@@ -2755,14 +2792,3 @@ iniciar();
 </script>
 </body>
 </html>
-
-
-
-
-
-
-
-
-
-
-
