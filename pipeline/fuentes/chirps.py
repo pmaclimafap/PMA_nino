@@ -17,10 +17,7 @@ Dentro de una carpeta hay 16 archivos, uno por día de horizonte.
 LECTURA PARCIAL: cada GeoTIFF es global (7200 × 2400, de 60°S a 60°N) y pesa
 69 MB. Descargar los 16 serían 1,1 GB diarios para leer siete puntos. En vez
 de eso se abren por `/vsicurl/` y GDAL pide solo las filas necesarias con
-rangos HTTP: unos pocos cientos de KB por archivo. El ráster no está
-tileado, sino organizado por filas de 7200 celdas (28,8 KB cada una), lo que
-para siete puntos colombianos significa leer un puñado de filas.
-
+rangos HTTP: unos pocos cientos de KB por archivo. 
 Publicación observada: hacia las 08:25 UTC.
 """
 
@@ -47,13 +44,23 @@ ESPERA_BASE_S = 5
 # histórico (16 archivos x 180 días serían horas en secuencia).
 HILOS = 6
 
-# Sin esto GDAL lista el directorio remoto entero en cada apertura y pide
-# rangos innecesarios. Con ambas, solo descarga los bytes que hacen falta.
+# Tiempo máximo para toda la lectura de CHIRPS-GEFS. Normalmente tarda unos
+# 15 s. El 29-nov-2026 el servidor de la UCSB dejó conexiones colgadas, el job
+# llegó al límite de 30 min de GitHub y se canceló, perdiendo también lo que
+# ya había llegado de Open-Meteo y del IDEAM. Con este tope, si la UCSB no
+# responde se archiva lo leído hasta ese momento y la corrida sigue.
+PRESUPUESTO_S = 8 * 60
+
+# Sin las dos primeras, GDAL lista el directorio remoto entero en cada
+# apertura y pide rangos innecesarios. Sin los dos tiempos de espera, una
+# conexión que el servidor deja abierta sin responder espera indefinidamente.
 ENTORNO_GDAL = {
     "GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR",
     "CPL_VSIL_CURL_ALLOWED_EXTENSIONS": ".tif",
     "GDAL_HTTP_MAX_RETRY": "3",
     "GDAL_HTTP_RETRY_DELAY": "5",
+    "GDAL_HTTP_CONNECTTIMEOUT": "20",
+    "GDAL_HTTP_TIMEOUT": "30",
 }
 
 
@@ -149,7 +156,8 @@ def pronostico(puntos: list[Punto], corrida: date | None = None,
 
     Un día que falte no detiene la corrida: se registra como aviso y los
     demás se devuelven. El horizonte lejano es el más propenso a faltar y es
-    el menos crítico.
+    el menos crítico. Lo mismo si se agota PRESUPUESTO_S: se devuelve lo que
+    alcanzó a leerse.
     """
     _configurar_gdal()
     corrida = corrida or ultima_disponible()
@@ -163,9 +171,14 @@ def pronostico(puntos: list[Punto], corrida: date | None = None,
     def leer(objetivo: date):
         return objetivo, _leer_puntos(url(corrida, objetivo), puntos)
 
-    with concurrent.futures.ThreadPoolExecutor(max_workers=HILOS) as pool:
-        tareas = {pool.submit(leer, o): o for o in objetivos}
-        for tarea in concurrent.futures.as_completed(tareas):
+    # Sin "with": al salir de un bloque with el pool espera a que terminen
+    # todas las lecturas, y justo eso es lo que no debe pasar si la UCSB se
+    # cuelga. shutdown(wait=False) deja seguir la corrida; las lecturas que
+    # sigan abiertas terminan solas por los tiempos de espera de GDAL.
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=HILOS)
+    tareas = {pool.submit(leer, o): o for o in objetivos}
+    try:
+        for tarea in concurrent.futures.as_completed(tareas, timeout=PRESUPUESTO_S):
             objetivo = tareas[tarea]
             try:
                 _, valores = tarea.result()
@@ -182,8 +195,18 @@ def pronostico(puntos: list[Punto], corrida: date | None = None,
                     "objetivo": objetivo,
                     "valor": valor,
                 })
+    except concurrent.futures.TimeoutError:
+        faltan = sum(not t.done() for t in tareas)
+        avisos.append(
+            f"se agotó el tiempo ({PRESUPUESTO_S // 60} min): "
+            f"{len(objetivos) - faltan} de {len(objetivos)} días leídos. "
+            "El servidor de la UCSB no respondió a tiempo."
+        )
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
 
     df = pd.DataFrame(filas)
     if not df.empty:
         df = df.sort_values(["municipio", "objetivo"]).reset_index(drop=True)
     return df, emision, avisos
+
