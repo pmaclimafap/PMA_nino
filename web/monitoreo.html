@@ -269,10 +269,11 @@
   .al-otras { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; padding: 0 24px 6px; }
   .al-otra .al-pend-dato { display: block; width: fit-content; max-width: 100%; margin: 4px 0 8px; padding: 3px 12px; border-radius: 12px; font-size: 0.8rem;
     background: color-mix(in srgb, var(--al-pendiente) 12%, transparent); color: var(--color-ink); }
-  .al-pend-card { border: 1px solid var(--color-line); border-radius: 10px; padding: 14px 16px; margin: 6px 0; background: var(--color-panel); }
+  .al-otra.al-pend-card { border: 1px solid var(--color-line); border-radius: 10px; padding: 14px 16px; margin: 6px 0; background: var(--color-panel); }
   .al-pend-revise { margin: 8px 0 0; padding: 7px 10px; border-radius: 6px; font-size: 0.85rem; line-height: 1.45;
     background: color-mix(in srgb, #2E7D4F 12%, transparent); color: var(--color-ink); }
   .al-pend-revise b { color: #2E7D4F; font-weight: 600; }
+  .al-otra-etapa { display: block; margin-top: 6px; font-size: 0.8rem; color: var(--color-ink-soft); }
   .al-pend-txt { margin: 0; font-size: 0.9rem; color: var(--color-ink-soft); line-height: 1.45; }
   .al-pend-nota { margin: 2px 24px 6px; font-size: 0.85rem; color: var(--color-ink-soft); line-height: 1.45; }
   @media (max-width: 720px) { .al-pend-nota { margin-left: 16px; margin-right: 16px; } }
@@ -917,7 +918,7 @@ function leerCsvUmbrales(texto) {
       }).filter(Boolean),
       sentido: g("sentido") === "bajo" ? "bajo" : "alto", lims, limSuperior: num(g("lim_superior")), unidad: g("unidad"),
       rangos: [g("rango_optimo"), g("rango_vigilar"), g("rango_alerta"), g("rango_grave")],
-      quePasa: g("que_pasa"), queRevisar: g("que_revisar"), recomendacion: g("recomendacion"), comoSeMide: g("como_se_mide"),
+      quePasa: g("que_pasa"), resumen: g("que_pasa_corto"), queRevisar: g("que_revisar"), recomendacion: g("recomendacion"), comoSeMide: g("como_se_mide"),
       // «Esté pendiente»: plagas y enfermedades sin umbral de daño publicado; se muestran sin nivel.
       pendiente: normalizarTexto(g("tipo")) === "pendiente",
     });
@@ -1404,6 +1405,9 @@ function graficoCiclo(sistema, activa, marca, titulo) {
 
 // Texto que acompaña al valor. En los conteos de días el texto continúa la frase
 // ("3 días" + "de la última semana con…"), por eso va en minúscula y sin repetir "días".
+// Versión corta para los recuadros de las tarjetas: sin la aclaración final entre paréntesis,
+// p. ej. "(racha más larga de los últimos 15 días)".
+function medidaCorta(r) { return textoMedida(r).replace(/\s*\([^)]*\)\s*$/, ""); }
 function textoMedida(r) {
   let texto = r.u.comoSeMide;
   if (r.u.unidad === "días" && Math.round(r.valor) === 1) texto = texto.replace(/^seguidos/, "seguido");
@@ -1465,7 +1469,7 @@ function pintarAlertas(args, idPanel = "alertas") {
   const nombreVar = NOMBRE_VARIABLE[variable] || "el clima";
   const textoPeriodo = { "Última fecha": "El último día", "Última semana": "Esta semana", "Últimas 2 semanas": "En las últimas dos semanas", "Último mes": "En el último mes" }[periodoNombre] || "En este período";
 
-  const selector = etapas.length ? `<label class="al-etapa">${esPecuario ? "Tipo de animal" : "Etapa del cultivo"}
+  const selector = etapas.length > 1 ? `<label class="al-etapa">${esPecuario ? "Tipo de animal" : "Etapa del cultivo"}
       <select class="al-sel-etapa"><option value="">${esPecuario ? "Todos" : "Todas las etapas"}</option>
       ${etapas.map((e) => `<option value="${escaparHtml(e)}"${e === etapa ? " selected" : ""}>${escaparHtml(nombreEtapa(e))}</option>`).join("")}</select></label>` : "";
 
@@ -1486,6 +1490,13 @@ function pintarAlertas(args, idPanel = "alertas") {
   };
   const columnaNivel = (icono, nivel) => `<div class="al-izq"><div class="al-grande" aria-hidden="true">${icono}</div>${escalera(nivel)}</div>`;
   const pill = (nivel) => `<span class="al-pill" style="background:${NIVELES[nivel].color}${nivel === 1 ? ";color:#2B2B23" : ""}">${NIVELES[nivel].nombre}</span>`;
+  // En las tarjetas pequeñas la etapa va sola en una línea, y solo si el título no la dice ya.
+  const etapaAparte = (u) => {
+    if (etapa || u.etapa === "Todas" || etapas.length <= 1) return "";
+    const nombre = nombreEtapa(u.etapa);
+    return normalizarTexto(u.titulo).includes(normalizarTexto(nombre)) ? ""
+      : `<small class="al-otra-etapa">${esPecuario ? "Grupo" : "Etapa"}: ${escaparHtml(nombre)}</small>`;
+  };
   const etiquetaEtapa = (u) => !etapa && u.etapa !== "Todas" ? `<b>${esPecuario ? "Grupo: " : "Etapa: "}${escaparHtml(nombreEtapa(u.etapa))}</b>` : "";
   const peor = resultados.length ? resultados[0].nivel : 0;
   let cuerpo;
@@ -1530,12 +1541,12 @@ function pintarAlertas(args, idPanel = "alertas") {
           esPecuario ? "¿Qué grupo de animales está en alerta?" : "¿En qué etapa del cultivo es la alerta?")}</div>`;
     // Todas las demás alertas (Vigilar o más), de la más grave a la más leve.
     if (otras.length) cuerpo += `<div class="al-otras-tit">${otras.length === 1 ? "Otra alerta" : `Otras ${otras.length} alertas`}</div>
-      <div class="al-otras">${otras.map((r) => `<div class="al-otra" style="--al-nivel:${NIVELES[r.nivel].color}">
+      <div class="al-otras">${otras.map((r) => `<div class="al-otra al-pend-card" style="--al-nivel:${NIVELES[r.nivel].color}">
         <div class="al-ic" aria-hidden="true">${ICONO_GRUPO[r.u.grupo] || "⚠️"}</div>
         <div><div class="al-otra-tit"><b>${escaparHtml(r.u.titulo)}</b>${pill(r.nivel)}</div>
-          <span>${escaparHtml(r.u.quePasa)}</span>
-          <small>${formatoValor(r.u, r.valor, r.dia)}${r.u.unidad === "días" ? " " : " · "}${escaparHtml(textoMedida(r))}${r.fecha ? `: ${fechaLarga(r.fecha, false)}` : ""}${etiquetaEtapa(r.u) ? ` · ${etiquetaEtapa(r.u)}` : ""}</small>
-          ${etiquetaJunta(r.u)}</div></div>`).join("")}</div>`;
+          <span class="al-pend-dato">${formatoValor(r.u, r.valor, r.dia)}${r.u.unidad === "días" ? " " : " · "}${escaparHtml(medidaCorta(r))}${r.fecha ? `: ${fechaLarga(r.fecha, false)}` : ""}</span>
+          <p class="al-pend-txt">${escaparHtml(r.u.resumen || r.u.quePasa)}</p>
+          ${etapaAparte(r.u)}</div></div>`).join("")}</div>`;
   }
 
   // «Esté pendiente»: condiciones que favorecen plagas o enfermedades, sin nivel de alerta.
@@ -1549,10 +1560,10 @@ function pintarAlertas(args, idPanel = "alertas") {
       <div class="al-otras">${pendientes.map((r) => `<div class="al-otra al-pend-card" style="--al-nivel:var(--al-pendiente)">
         <div class="al-ic" aria-hidden="true">${ICONO_GRUPO[r.u.grupo] || "👀"}</div>
         <div><div class="al-otra-tit"><b>${escaparHtml(r.u.titulo)}</b></div>
-          <span class="al-pend-dato">${formatoValor(r.u, r.valor, r.dia)}${r.u.unidad === "días" ? " " : " · "}${escaparHtml(textoMedida(r))}${r.fecha ? `: ${fechaLarga(r.fecha, false)}` : ""}</span>
+          <span class="al-pend-dato">${formatoValor(r.u, r.valor, r.dia)}${r.u.unidad === "días" ? " " : " · "}${escaparHtml(medidaCorta(r))}${r.fecha ? `: ${fechaLarga(r.fecha, false)}` : ""}</span>
           <p class="al-pend-txt">${escaparHtml(corto(r.u.quePasa))}</p>
           ${r.u.queRevisar ? `<p class="al-pend-revise"><b>Revise:</b> ${escaparHtml(r.u.queRevisar)}</p>` : ""}
-          ${etiquetaEtapa(r.u) ? `<small>${etiquetaEtapa(r.u)}</small>` : ""}
+          ${etapaAparte(r.u)}
           ${etiquetaJunta(r.u)}</div></div>`).join("")}</div>`;
   }
 
@@ -2631,3 +2642,4 @@ iniciar();
 </script>
 </body>
 </html>
+
