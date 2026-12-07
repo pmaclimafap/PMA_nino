@@ -458,6 +458,7 @@
         <div class="periodo-botones" id="periodo-botones" role="group" aria-label="Período"></div>
         <div class="grafico-acciones">
           <button type="button" class="btn-grafico" data-grafico="chart" data-accion="descargar">⬇️ Descargar<span class="solo-pc"> imagen</span></button>
+          <button type="button" class="btn-grafico" data-grafico="chart" data-accion="datos">📊 Descargar datos<span class="solo-pc"> (CSV)</span></button>
           <button type="button" class="btn-grafico btn-copiar" data-grafico="chart" data-accion="copiar" title="Copiar imagen" aria-label="Copiar imagen"><svg class="ic-copiar" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="3" width="12" height="15" rx="2.5"/><path d="M5 7.5v10A2.5 2.5 0 0 0 7.5 20h8"/></svg></button>
           <button type="button" class="btn-grafico btn-whatsapp" data-grafico="chart" data-accion="compartir">📲 <span class="solo-pc">Compartir por </span>WhatsApp</button>
         </div>
@@ -492,6 +493,7 @@
         <div class="periodo-botones" id="campo-periodo-botones" role="group" aria-label="Período"></div>
         <div class="grafico-acciones">
           <button type="button" class="btn-grafico" data-grafico="campo-chart" data-accion="descargar">⬇️ Descargar<span class="solo-pc"> imagen</span></button>
+          <button type="button" class="btn-grafico" data-grafico="campo-chart" data-accion="datos">📊 Descargar datos<span class="solo-pc"> (CSV)</span></button>
           <button type="button" class="btn-grafico btn-copiar" data-grafico="campo-chart" data-accion="copiar" title="Copiar imagen" aria-label="Copiar imagen"><svg class="ic-copiar" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="3" width="12" height="15" rx="2.5"/><path d="M5 7.5v10A2.5 2.5 0 0 0 7.5 20h8"/></svg></button>
           <button type="button" class="btn-grafico btn-whatsapp" data-grafico="campo-chart" data-accion="compartir">📲 <span class="solo-pc">Compartir por </span>WhatsApp</button>
         </div>
@@ -1656,6 +1658,42 @@ function guardarArchivo(blob, nombre) {
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
+/* ------------------------------------------------------------------------
+   DESCARGAR LOS DATOS (CSV)
+   Los datos diarios del período y del municipio (satelital) o de la
+   asociación (comunitario) que muestra el gráfico. Cada fila dice el lugar,
+   el período y la fuente, para que el archivo se entienda solo.
+   Formato para Excel en español: columnas separadas por punto y coma y
+   decimales con coma; con BOM para que las tildes se lean bien.
+   ------------------------------------------------------------------------ */
+const DATOS_GRAFICO = {}; // id del gráfico -> { vars, diasPeriodo, municipio, asociacion }
+function descargarDatos(idGrafico) {
+  const d = DATOS_GRAFICO[idGrafico];
+  if (!d) { alert("No hay datos para descargar. Elija un período de una semana o más."); return; }
+  const v = d.vars, comunitario = !!d.asociacion;
+  const porFecha = (serie) => { const m = {}; (serie || []).forEach((p) => { m[p.date] = p.value; }); return m; };
+  const num = (x, dec) => (x === undefined || x === null || !isFinite(x)) ? "" : Number(x).toFixed(dec).replace(".", ",");
+  const celda = (t) => { const x = String(t); return /[;"\n]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x; };
+  let columnas, fechas, fila;
+  if (comunitario) {
+    const c = { precip: porFecha(v.precip), tmin: porFecha(v.tmin), tmax: porFecha(v.tmax), hmin: porFecha(v.relhum_min), hmax: porFecha(v.relhum_max) };
+    fechas = (v.fechas || []).slice();
+    columnas = ["asociacion", "municipio", "fecha", "lluvia_mm", "temp_min_C", "temp_max_C", "humedad_min_pct", "humedad_max_pct", "periodo", "fuente"];
+    fila = (f) => [d.asociacion, d.municipio, f, num(c.precip[f], 1), num(c.tmin[f], 1), num(c.tmax[f], 1), num(c.hmin[f], 0), num(c.hmax[f], 0)];
+  } else {
+    fechas = (v.precip || []).slice(-d.diasPeriodo).map((p) => p.date);
+    const c = { precip: porFecha(v.precip), tavg: porFecha(v.tavg), tmax: porFecha(v.tmax), tmin: porFecha(v.tmin), relhum: porFecha(v.relhum) };
+    columnas = ["municipio", "fecha", "lluvia_mm", "temp_media_C", "temp_max_C", "temp_min_C", "humedad_rel_pct", "periodo", "fuente"];
+    fila = (f) => [d.municipio, f, num(c.precip[f], 1), num(c.tavg[f], 1), num(c.tmax[f], 1), num(c.tmin[f], 1), num(c.relhum[f], 0)];
+  }
+  if (!fechas.length) { alert("No hay datos para descargar en este período."); return; }
+  const periodo = `${fechas[0]} a ${fechas[fechas.length - 1]}`;
+  const fuente = comunitario ? `Monitoreo comunitario (${d.asociacion})` : "Satelital MSWX / MSWEP (GloH2O)";
+  const lineas = [columnas.join(";")].concat(fechas.map((f) => fila(f).concat([periodo, fuente]).map(celda).join(";")));
+  const nombre = `${slug(comunitario ? d.asociacion : d.municipio)}_${comunitario ? "comunitario" : "satelital"}_${fechas[0]}_a_${fechas[fechas.length - 1]}.csv`;
+  guardarArchivo(new Blob(["\ufeff" + lineas.join("\r\n")], { type: "text/csv;charset=utf-8" }), nombre);
+}
+
 // Botón de información: se abre al tocarlo y se cierra con la × o al tocar fuera.
 document.addEventListener("click", (ev) => {
   const caja = ev.target.closest(".info-grafico");
@@ -1676,6 +1714,7 @@ document.addEventListener("click", async (ev) => {
   const boton = ev.target.closest(".btn-grafico");
   if (!boton) return;
   if (boton.dataset.accion === "copiar") { copiarGrafico(boton); return; }
+  if (boton.dataset.accion === "datos") { descargarDatos(boton.dataset.grafico); return; }
   const img = await imagenGrafico(boton.dataset.grafico);
   if (!img) { alert("No hay gráfico para descargar. Elija un período de una semana o más."); return; }
   if (boton.dataset.accion === "descargar") { guardarArchivo(img.blob, img.nombre); return; }
@@ -1723,6 +1762,7 @@ function pisoHumedad(traces) {
 
 function graficarPeriodo(vars, diasPeriodo, etiqueta, municipio, variableElegida, targetId = "chart") {
   const asocCampo = targetId === "campo-chart" && $asociacion.value ? $asociacion.value.split("|")[1] : "";
+  DATOS_GRAFICO[targetId] = { vars, diasPeriodo, municipio, asociacion: asocCampo };
   INFO_GRAFICO[targetId] = {
     subtitulo: `${asocCampo ? asocCampo + " · " : ""}${municipio} · ${etiqueta}`,
     fuente: asocCampo ? `Fuente: monitoreo comunitario (${asocCampo})` : "Fuente: MSWX / MSWEP (GloH2O)",
@@ -2358,6 +2398,7 @@ function mensajeCampo(texto) {
 /* Pinta la pestaña comunitaria para la asociación elegida. El período va
    hacia atrás desde el ÚLTIMO REPORTE de la asociación, y si la asociación tiene menos días que el período, se muestra lo que hay. */
 function pintarVistaCampo(municipio, periodoNombre, diasPeriodo, variableElegida, sistemaProductivo) {
+  delete DATOS_GRAFICO["campo-chart"]; // se vuelve a llenar al dibujar el gráfico
   const visible = document.getElementById("vista-campo").style.display !== "none";
   document.getElementById("alertas-campo").innerHTML = ""; // se vuelve a llenar si hay registros
   if (periodoNombre === "Última fecha") {
@@ -2522,7 +2563,7 @@ function panel() {
   mostrarIndicadores(vars, diasPeriodo, etiqueta, variableElegida, fechaObjetivo, $cards, $sistema.value, municipio);
 
   if (periodoNombre === "Última fecha") {
-    Plotly.purge("chart"); document.getElementById("chart").innerHTML = "";
+    delete DATOS_GRAFICO.chart; Plotly.purge("chart"); document.getElementById("chart").innerHTML = "";
   } else {
     graficarPeriodo(vars, diasPeriodo, etiqueta, municipio, variableElegida);
   }
