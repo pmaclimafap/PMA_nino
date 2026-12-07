@@ -267,14 +267,13 @@
     display: grid; place-items: center; font-size: 0.9rem; }
   .al-otras-tit { margin: 22px 24px 2px; font-size: 0.8rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--color-ink-soft); }
   .al-otras { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; padding: 0 24px 6px; }
-  .al-pend-dato { display: inline-block; margin: 2px 0 6px; padding: 2px 10px; border-radius: 999px; font-size: 0.8rem;
+  .al-otra .al-pend-dato { display: block; width: fit-content; max-width: 100%; margin: 4px 0 8px; padding: 3px 12px; border-radius: 12px; font-size: 0.8rem;
     background: color-mix(in srgb, var(--al-pendiente) 12%, transparent); color: var(--color-ink); }
   .al-pend-card { border: 1px solid var(--color-line); border-radius: 10px; padding: 14px 16px; margin: 6px 0; background: var(--color-panel); }
   .al-pend-revise { margin: 8px 0 0; padding: 7px 10px; border-radius: 6px; font-size: 0.85rem; line-height: 1.45;
     background: color-mix(in srgb, #2E7D4F 12%, transparent); color: var(--color-ink); }
   .al-pend-revise b { color: #2E7D4F; font-weight: 600; }
-  .al-pend-mas { margin-top: 4px; font-size: 0.8rem; color: var(--color-ink-soft); }
-  .al-pend-mas summary { cursor: pointer; color: var(--color-rain); }
+  .al-pend-txt { margin: 0; font-size: 0.9rem; color: var(--color-ink-soft); line-height: 1.45; }
   .al-pend-nota { margin: 2px 24px 6px; font-size: 0.85rem; color: var(--color-ink-soft); line-height: 1.45; }
   @media (max-width: 720px) { .al-pend-nota { margin-left: 16px; margin-right: 16px; } }
   .al-otra-tit { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-bottom: 2px; }
@@ -1542,18 +1541,17 @@ function pintarAlertas(args, idPanel = "alertas") {
   // «Esté pendiente»: condiciones que favorecen plagas o enfermedades, sin nivel de alerta.
   if (pendientes.length) {
     const revisar = esPecuario ? "sus animales" : "su cultivo";
-    // Texto corto a la vista; los nombres científicos entre paréntesis (p. ej. "(Hemileia vastatrix)")
-    // quedan en "Ver nombres científicos". Otros paréntesis (lugares, valores, nombres comunes) se dejan.
+    // Texto corto para el productor: se quitan los nombres científicos entre paréntesis
+    // (p. ej. "(Hemileia vastatrix)"); otros paréntesis (lugares, valores, nombres comunes) se dejan.
     const corto = (t) => (t || "").replace(/\s*\([A-Z][a-z]+ (?:[a-z][a-z-]+|spp?\.)(?: pv\. [a-z]+)?\)/g, "").replace(/\s+([,.:;])/g, "$1").trim();
     cuerpo += `<div class="al-otras-tit">Revise ${revisar}</div>
-      <p class="al-pend-nota">${textoPeriodo} el clima favoreció ${pendientes.length === 1 ? "esta plaga o enfermedad" : "estas plagas y enfermedades"}. Todavía no significa daño. Si ve síntomas, consulte a su técnico.</p>
+      <p class="al-pend-nota">Este clima podría favorecer ${pendientes.length === 1 ? "esta plaga o enfermedad" : "estas plagas y enfermedades"}. Si ve síntomas, consulte a su técnico.</p>
       <div class="al-otras">${pendientes.map((r) => `<div class="al-otra al-pend-card" style="--al-nivel:var(--al-pendiente)">
         <div class="al-ic" aria-hidden="true">${ICONO_GRUPO[r.u.grupo] || "👀"}</div>
         <div><div class="al-otra-tit"><b>${escaparHtml(r.u.titulo)}</b></div>
           <span class="al-pend-dato">${formatoValor(r.u, r.valor, r.dia)}${r.u.unidad === "días" ? " " : " · "}${escaparHtml(textoMedida(r))}${r.fecha ? `: ${fechaLarga(r.fecha, false)}` : ""}</span>
-          <span>${escaparHtml(corto(r.u.quePasa))}</span>
+          <p class="al-pend-txt">${escaparHtml(corto(r.u.quePasa))}</p>
           ${r.u.queRevisar ? `<p class="al-pend-revise"><b>Revise:</b> ${escaparHtml(r.u.queRevisar)}</p>` : ""}
-          ${corto(r.u.quePasa) !== (r.u.quePasa || "").trim() ? `<details class="al-pend-mas"><summary>Ver nombres científicos</summary>${escaparHtml(r.u.quePasa)}</details>` : ""}
           ${etiquetaEtapa(r.u) ? `<small>${etiquetaEtapa(r.u)}</small>` : ""}
           ${etiquetaJunta(r.u)}</div></div>`).join("")}</div>`;
   }
@@ -2633,4 +2631,3 @@ iniciar();
 </script>
 </body>
 </html>
-
