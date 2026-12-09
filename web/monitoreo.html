@@ -274,6 +274,7 @@
     background: color-mix(in srgb, #2E7D4F 12%, transparent); color: var(--color-ink); }
   .al-pend-revise b { color: #2E7D4F; font-weight: 600; }
   .al-otra-etapa { display: block; margin-top: 6px; font-size: 0.8rem; color: var(--color-ink-soft); }
+  .al-otra .al-pend-dato .al-valor { display: inline; font-size: inherit; margin: 0 4px 0 0; font-weight: 700; }
   .al-pend-txt { margin: 0; font-size: 0.9rem; color: var(--color-ink-soft); line-height: 1.45; }
   .al-pend-nota { margin: 2px 24px 6px; font-size: 0.85rem; color: var(--color-ink-soft); line-height: 1.45; }
   @media (max-width: 720px) { .al-pend-nota { margin-left: 16px; margin-right: 16px; } }
@@ -313,6 +314,8 @@
   .al-nota { margin: 10px 0 0; }
   .al-prov { display: inline-block; margin-left: 6px; font-size: 0.7rem; padding: 0 7px; border: 1px dashed var(--color-ink-soft);
     border-radius: 999px; color: var(--color-ink-soft); font-weight: 400; }
+  .al-aire { display: flex; gap: 8px; align-items: center; margin: 14px 24px 0; padding: 8px 12px; border-radius: 8px;
+    background: color-mix(in srgb, var(--color-ink) 6%, transparent); font-size: 0.85rem; color: var(--color-ink); }
   .al-aviso { padding: 18px 24px; font-size: 0.9rem; color: var(--color-ink-soft); }
   @media (max-width: 40rem) {
     .al-cab { flex-wrap: wrap; padding: 16px; gap: 10px 12px; } .al-cab h2 { font-size: 1.2rem; flex-basis: calc(100% - 64px); }
@@ -1502,7 +1505,7 @@ function pintarAlertas(args, idPanel = "alertas") {
   let cuerpo;
   if (!resultados.length && calculados.length) {
     // Solo hay plagas o enfermedades para esta variable.
-    cuerpo = pendientes.length ? "" : `<p class="al-aviso">${textoPeriodo} no se dieron las condiciones que favorecen las plagas y enfermedades de ${escaparHtml(quien)} que dependen de la ${nombreVar}.</p>`;
+    cuerpo = pendientes.length ? "" : `<p class="al-aviso">No hay avisos de plagas o enfermedades para este período.</p>`;
   } else if (!resultados.length) {
     cuerpo = `<p class="al-aviso">${esComunitario
       ? "No hay suficientes registros para calcular las alertas en este período. Se necesitan reportes en al menos 8 de cada 10 días."
@@ -1527,7 +1530,16 @@ function pintarAlertas(args, idPanel = "alertas") {
   } else {
     const p = resultados[0], col = NIVELES[p.nivel].color;
     const cuando = p.fecha ? `: ${fechaLarga(p.fecha, false)}` : "";
-    const otras = resultados.slice(1).filter((r) => r.nivel > 0);
+    // En los animales, si dos alertas son del mismo grupo y miden la misma variable,
+    // se muestra solo la más grave (los resultados ya vienen ordenados de más a menos grave).
+    const vistos = new Set();
+    const clave = (u) => `${u.etapa}|${variablesDe(u).join("+")}`;
+    if (esPecuario) vistos.add(clave(p.u));
+    const otras = resultados.slice(1).filter((r) => r.nivel > 0).filter((r) => {
+      if (!esPecuario) return true;
+      if (vistos.has(clave(r.u))) return false;
+      vistos.add(clave(r.u)); return true;
+    });
     cuerpo = `<div class="al-principal" style="--al-nivel:${col}">${columnaNivel(ICONO_GRUPO[p.u.grupo] || "⚠️", p.nivel)}<div>
         ${foco(p.u)}
         <h3>${escaparHtml(p.u.titulo)}</h3>
@@ -1544,7 +1556,7 @@ function pintarAlertas(args, idPanel = "alertas") {
       <div class="al-otras">${otras.map((r) => `<div class="al-otra al-pend-card" style="--al-nivel:${NIVELES[r.nivel].color}">
         <div class="al-ic" aria-hidden="true">${ICONO_GRUPO[r.u.grupo] || "⚠️"}</div>
         <div><div class="al-otra-tit"><b>${escaparHtml(r.u.titulo)}</b>${pill(r.nivel)}</div>
-          <span class="al-pend-dato">${formatoValor(r.u, r.valor, r.dia)}${r.u.unidad === "días" ? " " : " · "}${escaparHtml(medidaCorta(r))}${r.fecha ? `: ${fechaLarga(r.fecha, false)}` : ""}</span>
+          <span class="al-pend-dato"><b class="al-valor">${formatoValor(r.u, r.valor, r.dia)}</b> ${escaparHtml(medidaCorta(r))}${r.fecha ? `: ${fechaLarga(r.fecha, false)}` : ""}</span>
           <p class="al-pend-txt">${escaparHtml(r.u.resumen || r.u.quePasa)}</p>
           ${etapaAparte(r.u)}</div></div>`).join("")}</div>`;
   }
@@ -1560,7 +1572,7 @@ function pintarAlertas(args, idPanel = "alertas") {
       <div class="al-otras">${pendientes.map((r) => `<div class="al-otra al-pend-card" style="--al-nivel:var(--al-pendiente)">
         <div class="al-ic" aria-hidden="true">${ICONO_GRUPO[r.u.grupo] || "👀"}</div>
         <div><div class="al-otra-tit"><b>${escaparHtml(r.u.titulo)}</b></div>
-          <span class="al-pend-dato">${formatoValor(r.u, r.valor, r.dia)}${r.u.unidad === "días" ? " " : " · "}${escaparHtml(medidaCorta(r))}${r.fecha ? `: ${fechaLarga(r.fecha, false)}` : ""}</span>
+          <span class="al-pend-dato"><b class="al-valor">${formatoValor(r.u, r.valor, r.dia)}</b> ${escaparHtml(medidaCorta(r))}${r.fecha ? `: ${fechaLarga(r.fecha, false)}` : ""}</span>
           <p class="al-pend-txt">${escaparHtml(corto(r.u.quePasa))}</p>
           ${r.u.queRevisar ? `<p class="al-pend-revise"><b>Revise:</b> ${escaparHtml(r.u.queRevisar)}</p>` : ""}
           ${etapaAparte(r.u)}
@@ -1581,6 +1593,8 @@ function pintarAlertas(args, idPanel = "alertas") {
       ${resumen}<span class="al-flecha" aria-hidden="true"></span><span class="al-ver">${abierto ? "Ocultar" : "Ver alertas"}</span></button>`;
   const notaFaltantes = sinDatos && calculados.length
     ? `<p class="al-faltan">${sinDatos === 1 ? "1 alerta no se pudo calcular" : `${sinDatos} alertas no se pudieron calcular`} porque faltan registros en el período.</p>` : "";
+  // Sistemas pecuarios: un solo aviso de que los datos son del aire libre (no dentro de corrales o galpones).
+  if (esPecuario) cuerpo = `<p class="al-aire"><span aria-hidden="true">☀️</span>Los datos y las alertas se basan en condiciones al aire libre.</p>` + cuerpo;
   $al.innerHTML = cab + `<div class="al-cuerpo" id="${idPanel}-cuerpo"${abierto ? "" : " hidden"}>${cuerpo}
     ${notaFaltantes}<p class="al-pie">${esComunitario ? `Calculado con los registros de ${escaparHtml(args.asociacion || "la asociación")}.` : "Calculado con datos satelitales para la zona."}</p></div>`;
   $al.querySelector(".al-cab").addEventListener("click", () => { estado.abierto = !estado.abierto; pintarAlertas(null, idPanel); });
@@ -1692,7 +1706,7 @@ function guardarArchivo(blob, nombre) {
 const DATOS_GRAFICO = {}; // id del gráfico -> { vars, diasPeriodo, municipio, asociacion }
 function descargarDatos(idGrafico) {
   const d = DATOS_GRAFICO[idGrafico];
-  if (!d) { alert("No hay datos para descargar. Elija un período de una semana o más."); return; }
+  if (!d) { alert("No hay datos disponibles para descargar. Pruebe con otra ubicación o asociación."); return; }
   const v = d.vars, comunitario = !!d.asociacion;
   const porFecha = (serie) => { const m = {}; (serie || []).forEach((p) => { m[p.date] = p.value; }); return m; };
   const num = (x, dec) => (x === undefined || x === null || !isFinite(x)) ? "" : Number(x).toFixed(dec).replace(".", ",");
@@ -1709,7 +1723,7 @@ function descargarDatos(idGrafico) {
     columnas = ["municipio", "fecha", "lluvia_mm", "temp_media_C", "temp_max_C", "temp_min_C", "humedad_rel_pct", "periodo", "fuente"];
     fila = (f) => [d.municipio, f, num(c.precip[f], 1), num(c.tavg[f], 1), num(c.tmax[f], 1), num(c.tmin[f], 1), num(c.relhum[f], 0)];
   }
-  if (!fechas.length) { alert("No hay datos para descargar en este período."); return; }
+  if (!fechas.length) { alert("No hay datos disponibles para descargar. Pruebe con otra ubicación o asociación."); return; }
   const periodo = `${fechas[0]} a ${fechas[fechas.length - 1]}`;
   const fuente = comunitario ? `Monitoreo comunitario (${d.asociacion})` : "Satelital MSWX / MSWEP (GloH2O)";
   const lineas = [columnas.join(";")].concat(fechas.map((f) => fila(f).concat([periodo, fuente]).map(celda).join(";")));
@@ -2642,4 +2656,3 @@ iniciar();
 </script>
 </body>
 </html>
-
