@@ -90,7 +90,7 @@ function tarjeta(d) {
 
 function pintarDias(mun) {
   const dias = mun.dias.slice(0, estado.dias);
-  $("tit-dias").textContent = `Los próximos ${estado.dias} días en ${mun.nombre}`;
+  $("tit-dias").textContent = (estado.dias === 7 ? "La próxima semana" : "Las próximas 2 semanas") + ` en ${mun.nombre}`;
   $("dias").innerHTML = dias.map(tarjeta).join("");
   $("dias").scrollLeft = 0;
   flechas();
@@ -281,7 +281,7 @@ function construirControles() {
   sel.value = estado.municipio;
   sel.onchange = () => { estado.municipio = sel.value; pintar(); };
 
-  /* El selector de días de la barra y el del gráfico son el mismo: cambiar uno cambia el otro. */
+  /* El selector de semanas de la barra y el del gráfico son el mismo: cambiar uno cambia el otro. */
   document.querySelectorAll("[data-horizonte]").forEach((grupo) => {
     grupo.onclick = (e) => {
       const b = e.target.closest("button");
