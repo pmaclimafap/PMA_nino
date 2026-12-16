@@ -22,9 +22,7 @@ Estructura:
       }
     }
 
-Los días alimentan las tarjetas; las series, el gráfico. El tramo observado
-del gráfico no va aquí: lo aporta el módulo de monitoreo, y unirlos en el
-frontend es lo que produce la línea continua sin costura.
+Los días alimentan las tarjetas; las series, el gráfico.
 """
 
 from __future__ import annotations
@@ -84,6 +82,13 @@ def _dias(resumen: pd.DataFrame, umbral_tmax: float | None) -> list[dict]:
         if getattr(r, "horizonte", 1) < 1:
             continue        # el día de la corrida ya es pasado para el tablero
 
+        # Un día sin confianza es un día sin Tmax ni lluvia (la confianza sale
+        # de esas dos): una tarjeta casi vacía que confunde. No se muestra.
+        # Además, pandas lo marca con NaN, que JSON no admite: un solo NaN
+        # dejaba el archivo entero ilegible para el tablero.
+        if not isinstance(getattr(r, "confianza", None), str):
+            continue
+
         lluvia = _limpio(getattr(r, "precipitacion", None))
         prob = _limpio(getattr(r, "probabilidad_lluvia", None))
         tmax = _limpio(getattr(r, "tmax", None))
@@ -100,7 +105,7 @@ def _dias(resumen: pd.DataFrame, umbral_tmax: float | None) -> list[dict]:
             "probabilidad_lluvia": prob,
             "humedad_relativa": _limpio(getattr(r, "humedad_relativa", None)),
             "predictibilidad": _limpio(getattr(r, "predictibilidad", None)),
-            "confianza": getattr(r, "confianza", None),
+            "confianza": r.confianza,
             "variable_limitante": getattr(r, "variable_limitante", None),
             "modelos": int(getattr(r, "modelos", 0)),
         })
