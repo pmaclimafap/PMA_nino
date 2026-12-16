@@ -41,6 +41,12 @@ ESPERA_BASE_S = 5
 
 AGENTE = "PMA-nino-Colombia/1.0 (pipeline agroclimatico no comercial)"
 
+# Horas mínimas para dar por completo un día de humedad. El último día del
+# horizonte suele llegar con pocas horas: promediarlas daba un día con humedad
+# pero sin Tmax ni lluvia (la API no calcula diarios incompletos), que quedaba
+# sin confianza. Es el mismo criterio que usa el adaptador del IDEAM.
+HORAS_MINIMAS = 20
+
 
 class SinDatos(RuntimeError):
     """La API respondió pero sin la variable o el modelo pedidos."""
@@ -209,7 +215,8 @@ def _agregar_horaria(
         serie = pd.DataFrame({"dia": dias, "valor": valores}).dropna()
         if serie.empty:
             continue
-        agrupado = serie.groupby("dia").valor.agg(["mean", "max"])
+        agrupado = serie.groupby("dia").valor.agg(["mean", "max", "count"])
+        agrupado = agrupado[agrupado["count"] >= HORAS_MINIMAS]
         for dia, fila in agrupado.iterrows():
             filas.append({
                 "municipio": punto.id, "variable": "humedad_relativa",
