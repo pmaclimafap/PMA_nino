@@ -134,13 +134,22 @@ def agregar(pronosticos: pd.DataFrame) -> pd.DataFrame:
     umbral_lluvia = config.umbrales()["precipitacion"]["dia_con_lluvia_mm"]
     filas = []
 
-    claves = ["municipio", "variable", "objetivo", "horizonte"]
-    for (mun, var, obj, hor), grupo in pronosticos.groupby(claves, sort=False):
+    # Se agrupa por fecha, NO por fecha y horizonte. El horizonte de cada
+    # fuente se cuenta desde SU corrida: si el IDEAM o CHIRPS no han publicado
+    # y se usa la de ayer, su "horizonte 1" es el "horizonte 0" de Open-Meteo
+    # para el mismo día. Agrupar también por horizonte partía cada día en dos
+    # registros, y las tarjetas mostraban el valor de un solo modelo.
+    claves = ["municipio", "variable", "objetivo"]
+    for (mun, var, obj), grupo in pronosticos.groupby(claves, sort=False):
+        # El horizonte del día se cuenta desde la corrida más reciente. Cada
+        # modelo, en cambio, pesa según SU propio horizonte, que es el que
+        # dice si todavía alcanza ese día.
+        hor = int(grupo.horizonte.min())
         datos = [
-            (r.valor, peso_modelo(r.modelo, hor), r.modelo,
+            (r.valor, peso_modelo(r.modelo, r.horizonte), r.modelo,
              getattr(r, "anomalia", None))
             for r in grupo.itertuples()
-            if _aplica_a(r.modelo, var) and peso_modelo(r.modelo, hor) > 0
+            if _aplica_a(r.modelo, var) and peso_modelo(r.modelo, r.horizonte) > 0
             and pd.notna(r.valor)
         ]
         if not datos:
@@ -199,7 +208,7 @@ def resumen_dia(agregado: pd.DataFrame) -> pd.DataFrame:
 
     for (mun, obj), grupo in agregado.groupby(["municipio", "objetivo"]):
         fila = {"municipio": mun, "objetivo": obj,
-                "horizonte": int(grupo.horizonte.iloc[0])}
+                "horizonte": int(grupo.horizonte.min())}
 
         for r in grupo.itertuples():
             fila[r.variable] = r.valor
