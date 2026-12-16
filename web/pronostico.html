@@ -114,7 +114,7 @@
   .puntos i { width: 9px; height: 9px; border-radius: 50%; background: #DCDFD5; }
   .puntos i.on { background: #2E7D4F; }
   .conf-info .puntos i { width: 7px; height: 7px; }
-  /* Fila deslizable: con 7 días caben todas en computador; con 16 se pasan con las flechas. */
+  /* Fila deslizable: con 1 semana caben todas en computador; con 2 se pasan con las flechas. */
   .carrusel { position: relative; }
   .dias { --vis: 7; display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth;
     scrollbar-width: none; padding: 4px 3px 18px; margin: -4px -3px -18px; scroll-padding-inline: 3px; }
@@ -231,7 +231,8 @@
     .sel-var { grid-column: 1 / -1; }
     .sel-dias { flex-direction: column; align-items: stretch; gap: 4px; font-size: 0.78rem; }
     .sel-dias > span { display: block; }
-    .sel-dias .seg { display: flex; background: var(--color-panel); } .sel-dias .seg button { flex: 1 1 0; padding: 7px 6px; }
+    .sel-dias .seg { display: flex; background: var(--color-panel); }
+    .sel-dias .seg button { flex: 1 1 0; padding: 7px 4px; font-size: 0.8rem; white-space: nowrap; }
     .graf-ctrl .pills { display: none; }
     .graf-ctrl label { flex-direction: column; align-items: stretch; gap: 4px; font-size: 0.78rem; }
     .sel-var { display: flex !important; }
@@ -264,9 +265,9 @@
     <div class="controls">
       <label class="sel-mun"><svg viewBox="0 0 24 24" fill="none" stroke="var(--color-boton)" stroke-width="2.2" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
         <select id="municipio" aria-label="Municipio"></select></label>
-      <div class="seg" data-horizonte role="group" aria-label="Días de pronóstico">
-        <button type="button" data-dias="7" aria-pressed="true">7 días</button>
-        <button type="button" data-dias="16" aria-pressed="false">16 días</button>
+      <div class="seg" data-horizonte role="group" aria-label="Semanas de pronóstico">
+        <button type="button" data-dias="7" aria-pressed="true">1 semana</button>
+        <button type="button" data-dias="14" aria-pressed="false">2 semanas</button>
       </div>
       <div class="emitido" id="emitido"></div>
     </div>
@@ -292,9 +293,9 @@
         <div class="pills" id="variables" role="group" aria-label="Variable del gráfico"></div>
         <label class="sel-var">Variable<select id="variable-sel"></select></label>
         <label class="sel-mod">Modelo<select id="modelo-sel"></select></label>
-        <div class="sel-dias"><span>Días</span><div class="seg" data-horizonte role="group" aria-label="Días del gráfico">
-          <button type="button" data-dias="7" aria-pressed="true">7 días</button>
-          <button type="button" data-dias="16" aria-pressed="false">16 días</button>
+        <div class="sel-dias"><span>Período</span><div class="seg" data-horizonte role="group" aria-label="Semanas del gráfico">
+          <button type="button" data-dias="7" aria-pressed="true">1 semana</button>
+          <button type="button" data-dias="14" aria-pressed="false">2 semanas</button>
         </div></div>
       </div>
       <div id="grafico"></div>
@@ -347,4 +348,3 @@ const icon=(k)=>`<svg viewBox="0 0 64 64">${ICONS[k]||ICONS.part}</svg>`;
 <script src="./pronostico.js"></script>
 </body>
 </html>
-
